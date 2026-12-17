@@ -84,7 +84,10 @@ jobs:
 
       - name: Install libarchive
         run: |
-          brew install libarchive
+          set -x
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          ls "$SDK/usr/lib" | grep -i archive || true
+          ls /usr/local/opt/libarchive 2>/dev/null || true
 
       - name: Build
         run: |
