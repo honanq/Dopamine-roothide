@@ -165,7 +165,7 @@ bool roothidePrivilegedInjectionAllowed(const char* path)
 
     NSDictionary* apps = policy[@"Apps"];
     if(![apps isKindOfClass:[NSDictionary class]]) {
-        roothidePrivilegedDebugLog("priv id=%s apps=nil keys=%s", identifier.UTF8String, policy.allKeys.description.UTF8String);
+        roothidePrivilegedDebugLog("priv id=%s apps=nil keys=%s", identifier.UTF8String, [[policy allKeys] description].UTF8String);
         return false;
     }
 
@@ -177,18 +177,18 @@ bool roothidePrivilegedInjectionAllowed(const char* path)
 
     id privileged = choice[@"Privileged"];
     if(![privileged isKindOfClass:[NSDictionary class]]) {
-        roothidePrivilegedDebugLog("priv id=%s choiceKeys=%s", identifier.UTF8String, choice.description.UTF8String);
+        roothidePrivilegedDebugLog("priv id=%s choiceKeys=%s", identifier.UTF8String, [(NSDictionary *)choice description].UTF8String);
         return false;
     }
 
     for(id file in privileged) {
         if([file isKindOfClass:[NSString class]] && [privileged[file] boolValue]) {
-            roothidePrivilegedDebugLog("priv id=%s result=YES files=%lu", identifier.UTF8String, (unsigned long)privileged.count);
+            roothidePrivilegedDebugLog("priv id=%s result=YES files=%lu", identifier.UTF8String, (unsigned long)[(NSDictionary *)privileged count]);
             return true;
         }
     }
 
-    roothidePrivilegedDebugLog("priv id=%s result=NO privileged=%s", identifier.UTF8String, privileged.description.UTF8String);
+    roothidePrivilegedDebugLog("priv id=%s result=NO privileged=%s", identifier.UTF8String, [(NSDictionary *)privileged description].UTF8String);
     return false;
 }
 
