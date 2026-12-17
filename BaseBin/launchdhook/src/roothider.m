@@ -428,7 +428,10 @@ int roothide_launchd___posix_spawn_prehook(pid_t *restrict pidp, const char *res
 #endif
 
 	bool roothideBlacklisted = isBlacklistedPath(path);
-	bool roothidePrivilegedInjection = roothideBlacklisted && access(JBROOT_PATH("/basebin/.safe_mode"), F_OK) != 0 && roothidePrivilegedInjectionAllowed(path);
+	int lhSafeModePresent = access(JBROOT_PATH("/basebin/.safe_mode"), F_OK) == 0;
+	bool lhPrivAllowed = roothideBlacklisted ? roothidePrivilegedInjectionAllowed(path) : false;
+	if(roothideBlacklisted) roothidePrivilegedDebugLog("spawn path=%s blacklisted=1 safe=%d privAllowed=%d", path, lhSafeModePresent, lhPrivAllowed);
+	bool roothidePrivilegedInjection = roothideBlacklisted && !lhSafeModePresent && lhPrivAllowed;
 	if (choicyBlocked || roothideBlacklisted)
 	{
 		int ret;
@@ -455,7 +458,9 @@ int roothide_launchd___posix_spawn_prehook(pid_t *restrict pidp, const char *res
 			if(roothidePrivilegedInjection)
 			{
 				const char *loaderPath = JBROOT_PATH("/usr/lib/libhooker/systemhook-loader.dylib");
-				if(loaderPath && access(loaderPath, R_OK) == 0) {
+				int lhLoaderAccess = loaderPath ? access(loaderPath, R_OK) : -1;
+				roothidePrivilegedDebugLog("privileged spawn path=%s loader=%s access=%d", path, loaderPath ?: "(null)", lhLoaderAccess);
+				if(loaderPath && lhLoaderAccess == 0) {
 					const char *existingInsert = envbuf_getenv((const char **)envc, "DYLD_INSERT_LIBRARIES");
 					if(existingInsert && existingInsert[0]) {
 						char *combined = NULL;
@@ -492,6 +497,7 @@ int roothide_launchd___posix_spawn_prehook(pid_t *restrict pidp, const char *res
 
 			commitBlacklistProcessId(blacklistedPidp); // will release blacklistedPidp
 			blacklistedPidp = NULL;
+			if(roothidePrivilegedInjection) roothidePrivilegedDebugLog("spawn done path=%s ret=%d pid=%d", path, ret, (int)pid);
 
 			envbuf_free(envc);
 				

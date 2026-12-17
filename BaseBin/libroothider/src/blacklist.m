@@ -1,4 +1,6 @@
 #import <Foundation/Foundation.h>
+#include <stdarg.h>
+#include <stdio.h>
 
 #include <libjailbreak/libjailbreak.h>
 #include "common.h"
@@ -95,6 +97,22 @@ static BOOL rootHideWhitelistMode(NSDictionary* config)
     return rootHideConfigFlag(config, @"whitelistMode");
 }
 
+void roothidePrivilegedDebugLog(const char *fmt, ...)
+{
+    if(!fmt) return;
+    char message[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(message, sizeof(message), fmt, ap);
+    va_end(ap);
+    const char *logPath = JBROOT_PATH("/var/mobile/Library/Preferences/com.honanq.libhooker.privileged.log");
+    FILE *fp = logPath ? fopen(logPath, "a") : NULL;
+    if(fp) {
+        fprintf(fp, "[%d] %s\n", getpid(), message);
+        fclose(fp);
+    }
+}
+
 bool isBlacklistedApp(const char* identifier)
 {
     if(!identifier) return false;
@@ -128,27 +146,49 @@ bool roothidePrivilegedInjectionAllowed(const char* path)
     if(!path) return false;
 
     NSString* identifier = getAppIdentifierFromPath(path);
-    if(!identifier) return false;
-
-    NSDictionary* policy = [NSDictionary dictionaryWithContentsOfFile:JBROOT_PATH(@"/var/mobile/Library/Preferences/com.honanq.libhooker.manager.plist")];
-    if(![policy isKindOfClass:[NSDictionary class]]) return false;
-
-    id enabled = policy[@"Enabled"];
-    if([enabled isKindOfClass:[NSNumber class]] && ![enabled boolValue]) return false;
-
-    NSDictionary* apps = policy[@"Apps"];
-    if(![apps isKindOfClass:[NSDictionary class]]) return false;
-
-    id choice = apps[identifier];
-    if(![choice isKindOfClass:[NSDictionary class]]) return false;
-
-    id privileged = choice[@"Privileged"];
-    if(![privileged isKindOfClass:[NSDictionary class]]) return false;
-
-    for(id file in privileged) {
-        if([file isKindOfClass:[NSString class]] && [privileged[file] boolValue]) return true;
+    if(!identifier) {
+        roothidePrivilegedDebugLog("priv path=%s identifier=nil", path);
+        return false;
     }
 
+    NSDictionary* policy = [NSDictionary dictionaryWithContentsOfFile:JBROOT_PATH(@"/var/mobile/Library/Preferences/com.honanq.libhooker.manager.plist")];
+    if(![policy isKindOfClass:[NSDictionary class]]) {
+        roothidePrivilegedDebugLog("priv id=%s policy=nil", identifier.UTF8String);
+        return false;
+    }
+
+    id enabled = policy[@"Enabled"];
+    if([enabled isKindOfClass:[NSNumber class]] && ![enabled boolValue]) {
+        roothidePrivilegedDebugLog("priv id=%s enabled=NO", identifier.UTF8String);
+        return false;
+    }
+
+    NSDictionary* apps = policy[@"Apps"];
+    if(![apps isKindOfClass:[NSDictionary class]]) {
+        roothidePrivilegedDebugLog("priv id=%s apps=nil keys=%s", identifier.UTF8String, policy.allKeys.description.UTF8String);
+        return false;
+    }
+
+    id choice = apps[identifier];
+    if(![choice isKindOfClass:[NSDictionary class]]) {
+        roothidePrivilegedDebugLog("priv id=%s choice=nil apps=%lu", identifier.UTF8String, (unsigned long)apps.count);
+        return false;
+    }
+
+    id privileged = choice[@"Privileged"];
+    if(![privileged isKindOfClass:[NSDictionary class]]) {
+        roothidePrivilegedDebugLog("priv id=%s choiceKeys=%s", identifier.UTF8String, choice.description.UTF8String);
+        return false;
+    }
+
+    for(id file in privileged) {
+        if([file isKindOfClass:[NSString class]] && [privileged[file] boolValue]) {
+            roothidePrivilegedDebugLog("priv id=%s result=YES files=%lu", identifier.UTF8String, (unsigned long)privileged.count);
+            return true;
+        }
+    }
+
+    roothidePrivilegedDebugLog("priv id=%s result=NO privileged=%s", identifier.UTF8String, privileged.description.UTF8String);
     return false;
 }
 

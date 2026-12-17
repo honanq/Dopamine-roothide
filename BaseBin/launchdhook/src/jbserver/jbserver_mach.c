@@ -59,8 +59,10 @@ int jbserver_received_mach_message(audit_token_t *auditToken, struct jbserver_ma
 		if (jbsMachMsg->action == JBSERVER_MACH_CHECKIN || jbsMachMsg->action == JBSERVER_MACH_TRUST_FILE) {
 			pid_t clientPid = audit_token_to_pid(*auditToken);
 			char clientPath[PROC_PIDPATHINFO_MAXSIZE];
-			if (proc_pidpath(clientPid, clientPath, sizeof(clientPath)) > 0 && roothidePrivilegedInjectionAllowed(clientPath)) {
-				JBLogDebug("allow privileged blacklisted process mach action %d from %d %s", jbsMachMsg->action, clientPid, clientPath);
+			int lhPathRet = proc_pidpath(clientPid, clientPath, sizeof(clientPath));
+			bool lhPriv = lhPathRet > 0 ? roothidePrivilegedInjectionAllowed(clientPath) : false;
+			roothidePrivilegedDebugLog("mach action=%d pid=%d pathRet=%d path=%s priv=%d", jbsMachMsg->action, clientPid, lhPathRet, lhPathRet > 0 ? clientPath : "(null)", lhPriv);
+			if (lhPriv) {
 				allowed = true;
 			}
 		}
