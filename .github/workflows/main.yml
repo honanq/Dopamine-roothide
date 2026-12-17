@@ -20,6 +20,10 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26-intel
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
     steps:
       - name: Xcode Setup
         uses: maxim-lobanov/setup-xcode@v1
