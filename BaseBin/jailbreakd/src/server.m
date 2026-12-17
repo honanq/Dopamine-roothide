@@ -74,8 +74,15 @@ void jailbreakd_received_message(mach_port_t port)
 					JBLogDebug("spawn patch: client pid=%d, child pid=%d, child's parent pid=%d, child proc=%s", clientPid, pid, ppid, proc_get_path(pid,NULL));
 					if(ppid == clientPid) {
 						if(ppid==1 && resume==false) {
-							//`frida -f` sucks with proc_patch_dyld on ios15
-							result = proc_patch_csflags(pid);
+							char lhProcPathBuf[PATH_MAX]={0};
+							char *lhProcPath = proc_get_path(pid, lhProcPathBuf);
+							if(lhProcPath && roothidePrivilegedInjectionAllowed(lhProcPath)) {
+								result = roothide_patch_proc(pid);
+								roothidePrivilegedDebugLog("spawn patch suspended privileged pid=%d path=%s ret=%d", pid, lhProcPath, result);
+							} else {
+								//`frida -f` sucks with proc_patch_dyld on ios15
+								result = proc_patch_csflags(pid);
+							}
 						}
 						else if(roothide_patch_proc(pid) == 0) {
 							if(resume) kill(pid, SIGCONT);

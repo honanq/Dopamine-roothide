@@ -234,8 +234,19 @@ bool dyld_patch_enabled()
 int roothide_patch_proc(pid_t pid)
 {
     char path[PATH_MAX]={0};
-    if(dyld_patch_enabled() || process_force_dyld_patch(proc_get_path(pid,path), NULL)) {
-        return proc_patch_dyld(pid);
+    char *procPath = proc_get_path(pid, path);
+    bool privileged = procPath && roothidePrivilegedInjectionAllowed(procPath);
+    if(dyld_patch_enabled() || (procPath && process_force_dyld_patch(procPath, NULL)) || privileged) {
+        int ret = proc_patch_dyld(pid);
+        if(ret == 0) {
+            if(privileged) roothidePrivilegedDebugLog("roothide_patch_proc dyld patched pid=%d path=%s", pid, procPath);
+            return 0;
+        }
+        if(privileged) {
+            roothidePrivilegedDebugLog("roothide_patch_proc proc_patch_dyld failed pid=%d path=%s ret=%d", pid, procPath, ret);
+            return proc_patch_csflags(pid);
+        }
+        return ret;
     }
     return proc_patch_csflags(pid);
 }
