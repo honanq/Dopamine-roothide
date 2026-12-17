@@ -51,7 +51,21 @@ int jbserver_received_mach_message(audit_token_t *auditToken, struct jbserver_ma
 
 	// Anything implemented by the mach server is provided systemwide
 	// So we also need to honor the allowed handler of the systemwide domain
-	if (!systemwide_domain_allowed(*auditToken)) return -1;
+	bool allowed = systemwide_domain_allowed(*auditToken);
+	if (!allowed) {
+		// 特权模式：黑名单进程仍可完成 dyldhook check-in 与信任库签名登记，
+		// 否则注入的最小加载器无法获得 jbroot 读取权限和加载权限。
+		// 其余 mach/xpc 服务（fork fix、hookd、roothide 域查询）继续按黑名单拒绝。
+		if (jbsMachMsg->action == JBSERVER_MACH_CHECKIN || jbsMachMsg->action == JBSERVER_MACH_TRUST_FILE) {
+			pid_t clientPid = audit_token_to_pid(*auditToken);
+			char clientPath[PROC_PIDPATHINFO_MAXSIZE];
+			if (proc_pidpath(clientPid, clientPath, sizeof(clientPath)) > 0 && roothidePrivilegedInjectionAllowed(clientPath)) {
+				JBLogDebug("allow privileged blacklisted process mach action %d from %d %s", jbsMachMsg->action, clientPid, clientPath);
+				allowed = true;
+			}
+		}
+	}
+	if (!allowed) return -1;
 
 	uint64_t msgSize = jbsMachMsg->hdr.msgh_size;
 	void *replyData = NULL;
