@@ -34,6 +34,7 @@ extern int systemwide_trust_file_by_path(const char *path);
 extern int platform_set_process_debugged(uint64_t pid, bool fullyDebugged);
 extern int __posix_spawn_hook(pid_t *restrict pid, const char *restrict path, struct _posix_spawn_args_desc *desc, char *const argv[restrict], char *const envp[restrict]);
 extern int __posix_spawn_orig_wrapper(pid_t *restrict pid, const char *restrict path, struct _posix_spawn_args_desc *desc, char *const argv[restrict], char *const envp[restrict]);
+extern bool roothidePrivilegedInjectionAllowed(const char* path);
 
 extern int systemwide_process_checkin(audit_token_t *processToken, char **rootPathOut, char **bootUUIDOut, char **sandboxExtensionsOut, bool *fullyDebuggedOut, bool *forceCSAdhocOut);
 extern int roothide_trust_executable_recurse(const char *executablePath, const char *processWorkingDir, xpc_object_t preferredArchsArray);
@@ -427,6 +428,7 @@ int roothide_launchd___posix_spawn_prehook(pid_t *restrict pidp, const char *res
 #endif
 
 	bool roothideBlacklisted = isBlacklistedPath(path);
+	bool roothidePrivilegedInjection = roothideBlacklisted && access(JBROOT_PATH("/basebin/.safe_mode"), F_OK) != 0 && roothidePrivilegedInjectionAllowed(path);
 	if (choicyBlocked || roothideBlacklisted)
 	{
 		int ret;
@@ -448,6 +450,26 @@ int roothide_launchd___posix_spawn_prehook(pid_t *restrict pidp, const char *res
 			//choicy may set these 
 			envbuf_unsetenv(&envc, "_SafeMode");
 			envbuf_unsetenv(&envc, "_MSSafeMode");
+
+			// 特权模式：保留黑名单分支与黑名单进程登记，仅额外注入 libhooker 最小加载器。
+			if(roothidePrivilegedInjection)
+			{
+				const char *loaderPath = JBROOT_PATH("/usr/lib/libhooker/systemhook-loader.dylib");
+				if(loaderPath && access(loaderPath, R_OK) == 0) {
+					const char *existingInsert = envbuf_getenv((const char **)envc, "DYLD_INSERT_LIBRARIES");
+					if(existingInsert && existingInsert[0]) {
+						char *combined = NULL;
+						if(asprintf(&combined, "%s:%s", loaderPath, existingInsert) > 0 && combined) {
+							envbuf_setenv(&envc, "DYLD_INSERT_LIBRARIES", combined);
+							free(combined);
+						}
+					} else {
+						envbuf_setenv(&envc, "DYLD_INSERT_LIBRARIES", loaderPath);
+					}
+					envbuf_setenv(&envc, "DYLD_IN_CACHE", "0");
+					envbuf_setenv(&envc, "DYLD_SHARED_REGION", "use");
+				}
+			}
 	
 			/* According to xnu, the new thread in new process will not run in userland until after copyout pid
 			https://github.com/apple-oss-distributions/xnu/blob/8d741a5de7ff4191bf97d57b9f54c2f6d4a15585/bsd/kern/kern_exec.c#L4321

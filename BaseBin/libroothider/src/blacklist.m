@@ -66,23 +66,90 @@ NSSet* builtinApps()
     return apps;
 }
 
+static NSDictionary* readRootHideConfig(void)
+{
+    NSString* configFilePath = JBROOT_PATH(@"/var/mobile/Library/RootHide/RootHideConfig.plist");
+    return [NSDictionary dictionaryWithContentsOfFile:configFilePath];
+}
+
+static id rootHideConfigValue(NSDictionary* config, NSString* key)
+{
+    id value = config[key];
+    if(value) return value;
+    id settings = config[@"settings"];
+    if([settings isKindOfClass:[NSDictionary class]]) {
+        return settings[key];
+    }
+    return nil;
+}
+
+static BOOL rootHideConfigFlag(NSDictionary* config, NSString* key)
+{
+    id value = rootHideConfigValue(config, key);
+    if([value isKindOfClass:[NSNumber class]]) return [value boolValue];
+    return NO;
+}
+
+static BOOL rootHideWhitelistMode(NSDictionary* config)
+{
+    return rootHideConfigFlag(config, @"whitelistMode");
+}
+
 bool isBlacklistedApp(const char* identifier)
 {
     if(!identifier) return false;
 
     if([builtinApps() containsObject:@(identifier)]) return false;
 
-    NSString* configFilePath = JBROOT_PATH(@"/var/mobile/Library/RootHide/RootHideConfig.plist");
-    NSDictionary* roothideConfig = [NSDictionary dictionaryWithContentsOfFile:configFilePath];
-    if(!roothideConfig) return false;
+    NSDictionary* config = readRootHideConfig();
+    if(!config) return false;
 
-    NSDictionary* appconfig = roothideConfig[@"appconfig"];
-    if(!appconfig) return false;
+    BOOL selected = NO;
+    NSDictionary* appconfig = config[@"appconfig"];
+    if([appconfig isKindOfClass:[NSDictionary class]]) {
+        id value = appconfig[@(identifier)];
+        if([value isKindOfClass:[NSNumber class]]) selected = [value boolValue];
+    }
 
-    NSNumber* blacklisted = appconfig[@(identifier)];
-    if(!blacklisted) return false;
+    if(rootHideWhitelistMode(config)) {
+        // 白名单模式：只有被选中的应用才注入插件，未选中的应用视为受限。
+        // RootHide 管理器不列出 Apple 系统应用，保持它们原有行为。
+        if([@(identifier) hasPrefix:@"com.apple."]) return false;
+        return !selected;
+    }
 
-    return blacklisted.boolValue;
+    return selected;
+}
+
+// 特权模式：应用仍保持 RootHide 黑名单状态，但管理器规则把该应用设为“特权”并勾选了插件时，
+// launchdhook 的黑名单分支会额外注入最小 libhooker 加载器，由加载器只加载勾选的插件。
+bool roothidePrivilegedInjectionAllowed(const char* path)
+{
+    if(!path) return false;
+
+    NSString* identifier = getAppIdentifierFromPath(path);
+    if(!identifier) return false;
+
+    NSDictionary* policy = [NSDictionary dictionaryWithContentsOfFile:JBROOT_PATH(@"/var/mobile/Library/Preferences/com.honanq.libhooker.manager.plist")];
+    if(![policy isKindOfClass:[NSDictionary class]]) return false;
+
+    id enabled = policy[@"Enabled"];
+    if([enabled isKindOfClass:[NSNumber class]] && ![enabled boolValue]) return false;
+
+    NSDictionary* apps = policy[@"Apps"];
+    if(![apps isKindOfClass:[NSDictionary class]]) return false;
+
+    id choice = apps[identifier];
+    if(![choice isKindOfClass:[NSDictionary class]]) return false;
+
+    id privileged = choice[@"Privileged"];
+    if(![privileged isKindOfClass:[NSDictionary class]]) return false;
+
+    for(id file in privileged) {
+        if([file isKindOfClass:[NSString class]] && [privileged[file] boolValue]) return true;
+    }
+
+    return false;
 }
 
 bool isBlacklistedPath(const char* path)

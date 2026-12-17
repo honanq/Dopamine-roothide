@@ -29,7 +29,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@main
         with:
-            repository: roothide/Dopamine-roothide
+            repository: ${{ github.repository }}
+            ref: ${{ github.sha }}
             submodules: recursive
 
       - name: Install Procursus
