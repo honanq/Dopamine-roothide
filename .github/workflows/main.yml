@@ -93,6 +93,8 @@ jobs:
         run: |
           set -x
           export BASEDIR="$(pwd)"
+          mkdir -p "$(brew --prefix)/opt/libarchive/include"
+          cp BaseBin/_external/include/libarchive/*.h "$(brew --prefix)/opt/libarchive/include/"
           export THEOS="${BASEDIR}/theos"
           plutil -insert items.4 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>BUILDER</string></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
           plutil -insert items.5 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>headerCellClass</key><string>DOCreditsCell</string><key>names</key><array><dict><key>name</key><string>${{ github.actor }}</string><key>link</key><string>https://github.com/${{ github.repository }}</string></dict></array></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
