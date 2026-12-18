@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <unistd.h>
 
 #include <libjailbreak/libjailbreak.h>
 #include "common.h"
@@ -99,18 +100,11 @@ static BOOL rootHideWhitelistMode(NSDictionary* config)
 
 void roothidePrivilegedDebugLog(const char *fmt, ...)
 {
-    if(!fmt) return;
-    char message[1024];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(message, sizeof(message), fmt, ap);
-    va_end(ap);
-    const char *logPath = JBROOT_PATH("/var/mobile/Library/Preferences/com.honanq.libhooker.privileged.log");
-    FILE *fp = logPath ? fopen(logPath, "a") : NULL;
-    if(fp) {
-        fprintf(fp, "[%d] %s\n", getpid(), message);
-        fclose(fp);
-    }
+    (void)fmt;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        unlink(JBROOT_PATH("/var/mobile/Library/Preferences/com.honanq.libhooker.privileged.log"));
+    });
 }
 
 bool isBlacklistedApp(const char* identifier)

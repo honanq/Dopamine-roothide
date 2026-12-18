@@ -235,7 +235,10 @@ int roothide_patch_proc(pid_t pid)
 {
     char path[PATH_MAX]={0};
     char *procPath = proc_get_path(pid, path);
-    bool privileged = procPath && roothidePrivilegedInjectionAllowed(procPath);
+    bool privileged = false;
+    if(!dyld_patch_enabled() && procPath && isRemovableBundlePath(procPath)) {
+        privileged = roothidePrivilegedInjectionAllowed(procPath);
+    }
     if(dyld_patch_enabled() || (procPath && process_force_dyld_patch(procPath, NULL)) || privileged) {
         int ret = proc_patch_dyld(pid);
         if(ret == 0) {
